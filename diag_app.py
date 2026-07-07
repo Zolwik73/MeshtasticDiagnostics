@@ -12,6 +12,7 @@ from typing import Any, Optional
 from pubsub import pub
 
 import meshtastic.serial_interface
+from serial.tools import list_ports
 from meshtastic.protobuf import portnums_pb2
 from meshtastic.protobuf import telemetry_pb2
 
@@ -28,11 +29,78 @@ INTERESTING_PORTS = {
     "NODEINFO_APP",
     "POSITION_APP",
     "TEXT_MESSAGE_APP",
+    "ROUTING_APP",
 }
+
+PORT_HINTS = (
+    "meshtastic",
+    "nrf",
+    "239a",
+    "2e8a",
+    "10c4",
+    "1a86",
+    "cp210",
+    "ch340",
+    "ch910",
+    "usb serial",
+    "szeregowe usb",
+    "uart",
+    "adafruit",
+    "rak",
+    "heltec",
+)
 
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def available_serial_ports() -> list[Any]:
+    return list(list_ports.comports())
+
+
+def format_serial_ports(ports: list[Any]) -> str:
+    if not ports:
+        return "No serial ports detected"
+    return "\n".join(
+        f"  {port.device}: {port.description} [{port.hwid}]" for port in ports
+    )
+
+
+def detect_serial_port() -> str:
+    ports = available_serial_ports()
+    if not ports:
+        raise RuntimeError("No serial ports detected")
+    if len(ports) == 1:
+        return str(ports[0].device)
+
+    matches = []
+    for port in ports:
+        text = f"{port.device} {port.description} {port.hwid}".lower()
+        if any(hint.lower() in text for hint in PORT_HINTS):
+            matches.append(port)
+    if len(matches) == 1:
+        return str(matches[0].device)
+
+    details = format_serial_ports(ports)
+    if matches:
+        matched = ", ".join(str(port.device) for port in matches)
+        raise RuntimeError(
+            f"Multiple likely Meshtastic serial ports detected ({matched}). "
+            f"Pass --port explicitly.\n{details}"
+        )
+    raise RuntimeError(
+        "Could not auto-detect Meshtastic serial port. Pass --port explicitly.\n"
+        + details
+    )
+
+
+def resolve_serial_port(port: Optional[str]) -> str:
+    if port:
+        return port
+    detected = detect_serial_port()
+    print(f"Auto-detected Meshtastic serial port: {detected}", flush=True)
+    return detected
 
 
 def node_id_str(num: Any) -> str:
@@ -262,6 +330,7 @@ def packet_summary(packet: dict[str, Any]) -> dict[str, Any]:
         summary["routing"] = {
             "error_reason": get_nested(routing, "errorReason", "error_reason"),
             "route": [node_id_str(n) for n in routing.get("route", [])],
+            "request_id": get_nested(decoded, "requestId", "request_id"),
         }
 
     traceroute = decoded.get("traceroute") or decoded.get("route") or {}
@@ -394,6 +463,8 @@ class NetworkStore:
             return
 
     def _apply_entry_locked(self, entry: dict[str, Any]) -> None:
+        if entry.get("direction") == "tx":
+            return
         ts = entry.get("ts") or utc_now_iso()
         source = entry.get("from")
         if source and source not in ("?", "^all", "!ffffffff"):
@@ -432,38 +503,39 @@ class NetworkStore:
         traceroute = entry.get("traceroute") or {}
         if traceroute:
             responder = entry.get("from")
+            requester = entry.get("to")
             self._apply_route_locked(
-                self._route_with_endpoint(
+                self._route_between_endpoints(
                     traceroute.get("route") or [],
+                    requester,
                     responder,
-                    append=True,
                 ),
                 traceroute.get("snr_towards") or [],
                 ts,
                 "traceroute",
             )
             self._apply_route_locked(
-                self._route_with_endpoint(
+                self._route_between_endpoints(
                     traceroute.get("back_route") or [],
                     responder,
-                    append=False,
+                    requester,
                 ),
                 traceroute.get("snr_back") or [],
                 ts,
                 "traceroute",
             )
 
-    def _route_with_endpoint(
-        self, route: list[str], endpoint: Any, append: bool
+    def _route_between_endpoints(
+        self, route: list[str], start: Any, end: Any
     ) -> list[str]:
         clean_route = [
             node for node in route if node and node not in ("?", "^all", "!ffffffff")
         ]
-        if not endpoint or endpoint in ("?", "^all", "!ffffffff"):
-            return clean_route
-        if endpoint in clean_route:
-            return clean_route
-        return clean_route + [endpoint] if append else [endpoint] + clean_route
+        if start and start not in ("?", "^all", "!ffffffff") and start not in clean_route:
+            clean_route = [start] + clean_route
+        if end and end not in ("?", "^all", "!ffffffff") and end not in clean_route:
+            clean_route = clean_route + [end]
+        return clean_route
 
     def _apply_route_locked(
         self, route: list[str], snrs: list[Any], ts: str, source: str
@@ -530,6 +602,7 @@ class AppState:
     recent: deque = field(default_factory=lambda: deque(maxlen=12))
     text_messages: deque = field(default_factory=lambda: deque(maxlen=8))
     responses: deque = field(default_factory=lambda: deque(maxlen=5))
+    sent_requests: deque = field(default_factory=lambda: deque(maxlen=10))
     last_packet: Optional[dict[str, Any]] = None
     last_response: Optional[dict[str, Any]] = None
     last_error: str = ""
@@ -619,6 +692,14 @@ class MeshDiagApp:
                 f"Response {pending['kind']} from {entry['from']} after {elapsed:.1f}s"
             )
             self.state.pending = None
+        elif match_kind in ("ack", "nak"):
+            routing = entry.get("routing") or {}
+            reason = routing.get("error_reason")
+            label = "NAK" if match_kind == "nak" else "ACK"
+            suffix = f" ({reason})" if reason else ""
+            self.state.last_action = (
+                f"{label} {pending['kind']} from {entry['from']} after {elapsed:.1f}s{suffix}"
+            )
         else:
             self.state.last_action = (
                 f"Related {entry['type']} from {entry['from']} after {elapsed:.1f}s"
@@ -651,6 +732,31 @@ class MeshDiagApp:
             if entry["type"] == pending["port"] and neighborinfo.get("node_id") == target:
                 return "response"
 
+        decoded = entry.get("decoded") or {}
+        request_id = get_nested(decoded, "requestId", "request_id", "requestid")
+        if (
+            entry["from"] == target
+            and entry["type"] in INTERESTING_PORTS
+            and pending.get("packet_id") is not None
+        ):
+            try:
+                if request_id is not None and int(request_id) == int(pending["packet_id"]):
+                    return "response"
+            except (TypeError, ValueError):
+                pass
+
+        if entry["type"] == "ROUTING_APP" and pending.get("packet_id") is not None:
+            routing = entry.get("routing") or {}
+            if request_id is None:
+                request_id = routing.get("request_id")
+            try:
+                is_request_ack = int(request_id) == int(pending["packet_id"])
+            except (TypeError, ValueError):
+                is_request_ack = False
+            if is_request_ack:
+                error_reason = routing.get("error_reason")
+                return "nak" if error_reason and error_reason != "NONE" else "ack"
+
         is_direct = entry.get("to") not in ("^all", "!ffffffff", "?", None)
         is_diagnostic = entry["type"] in INTERESTING_PORTS
         if entry["from"] == target and is_direct and is_diagnostic:
@@ -673,6 +779,7 @@ class MeshDiagApp:
                 "last": self.state.last_packet,
                 "last_response": self.state.last_response,
                 "responses": list(self.state.responses),
+                "sent_requests": list(self.state.sent_requests),
                 "last_error": self.state.last_error,
                 "last_action": self.state.last_action,
                 "pending": dict(self.state.pending) if self.state.pending else None,
@@ -720,10 +827,13 @@ class MeshDiagApp:
     ) -> None:
         if not self.iface:
             raise RuntimeError("Interface is not connected")
-        sent_at = time.time()
+        started_at = time.time()
+        if not mesh_pb2:
+            raise RuntimeError("Meshtastic mesh protobuf is not available")
+        packet_id = self.iface._generatePacketId()
         with self.state.lock:
             self._expire_pending_locked()
-            cooldown_remaining = self.state.cooldown_until - sent_at
+            cooldown_remaining = self.state.cooldown_until - started_at
             if cooldown_remaining > 0:
                 raise RuntimeError(
                     f"Next request available in {int(cooldown_remaining + 0.999)}s"
@@ -732,27 +842,60 @@ class MeshDiagApp:
                 "kind": kind,
                 "target": target,
                 "port": response_port,
-                "sent_at": sent_at,
+                "sent_at": started_at,
                 "timeout_sec": self.request_timeout_sec,
+                "packet_id": packet_id,
             }
-            self.state.cooldown_until = sent_at + self.request_timeout_sec
+            self.state.cooldown_until = started_at + self.request_timeout_sec
             self.state.last_error = ""
-            self.state.last_action = f"Sent {kind} request to {node_id_str(target)}"
+            sending_action = f"Sending {kind} request to {node_id_str(target)}"
+            self.state.last_action = sending_action
         try:
-            self.iface.sendData(
-                payload,
-                destinationId=target,
-                portNum=port_num,
-                wantResponse=True,
-                wantAck=True,
-            )
+            mesh_packet = mesh_pb2.MeshPacket()
+            mesh_packet.channel = 0
+            mesh_packet.decoded.payload = payload
+            mesh_packet.decoded.portnum = port_num
+            mesh_packet.decoded.want_response = True
+            mesh_packet.id = packet_id
+            mesh_packet.priority = mesh_pb2.MeshPacket.Priority.RELIABLE
+            packet = self.iface._sendPacket(mesh_packet, target, wantAck=True)
         except Exception:
             with self.state.lock:
                 pending = self.state.pending
-                if pending and pending.get("sent_at") == sent_at:
+                if pending and pending.get("sent_at") == started_at:
                     self.state.pending = None
                     self.state.cooldown_until = 0.0
             raise
+        sent_at = time.time()
+        packet_id = getattr(packet, "id", packet_id)
+        hop_limit = getattr(packet, "hop_limit", None)
+        sent_request = {
+            "ts": utc_now_iso(),
+            "direction": "tx",
+            "type": response_port,
+            "kind": kind,
+            "target": node_id_str(target),
+            "to": node_id_str(target),
+            "packet_id": packet_id,
+            "hop_limit": hop_limit,
+            "payload_len": len(payload),
+            "want_ack": True,
+            "want_response": True,
+        }
+        with self.state.lock:
+            pending = self.state.pending
+            if pending and pending.get("sent_at") == started_at:
+                pending["sent_at"] = sent_at
+                pending["packet_id"] = packet_id
+                pending["hop_limit"] = hop_limit
+                self.state.cooldown_until = sent_at + self.request_timeout_sec
+            self.state.sent_requests.appendleft(sent_request)
+            if self.state.last_action == sending_action:
+                packet_label = f" packet {packet_id}" if packet_id is not None else ""
+                self.state.last_action = (
+                    f"Sent {kind}{packet_label} to {node_id_str(target)}"
+                )
+        self.logger.write(sent_request)
 
     def handle_command(self, command: str) -> bool:
         parts = command.strip().split()
@@ -946,7 +1089,11 @@ class MeshDiagApp:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Meshtastic diagnostics dashboard")
-    parser.add_argument("--port", default="COM27", help="Serial port, for example COM27")
+    parser.add_argument(
+        "--port",
+        default=None,
+        help="Serial port, for example COM27. Auto-detected when omitted.",
+    )
     parser.add_argument("--log", default="logs/diag.jsonl", help="Log file path")
     parser.add_argument(
         "--network-log",
@@ -969,8 +1116,13 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    try:
+        port = resolve_serial_port(args.port)
+    except RuntimeError as exc:
+        print(f"Serial port error: {exc}", file=sys.stderr, flush=True)
+        return 2
     app = MeshDiagApp(
-        args.port,
+        port,
         args.log,
         args.log_all,
         network_log_path=args.network_log,
@@ -980,6 +1132,10 @@ def main() -> int:
         app.start()
         app.run_dashboard()
         return 0
+    except Exception as exc:
+        print(f"Failed to open Meshtastic serial port {port}: {exc}", file=sys.stderr, flush=True)
+        print(format_serial_ports(available_serial_ports()), file=sys.stderr, flush=True)
+        return 2
     except KeyboardInterrupt:
         return 0
     finally:

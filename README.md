@@ -34,7 +34,8 @@ Requirements:
 
 - Python 3.10 or newer
 - a Meshtastic node connected over USB
-- a known serial port, for example `COM27` on Windows
+- a Meshtastic node on a serial port. The tools auto-detect the port when
+  possible; pass `--port COM27` if more than one likely device is connected.
 
 Clone the repository and enter the project directory:
 
@@ -84,6 +85,9 @@ You can also pass options manually:
 py diag_web.py --port COM27 --http-port 8765
 ```
 
+When `--port` is omitted, the app tries to auto-detect the Meshtastic serial
+port.
+
 Use a custom topology state file:
 
 ```powershell
@@ -100,6 +104,12 @@ Or run it manually:
 
 ```powershell
 py diag_app.py --port COM27
+```
+
+Or omit `--port` to use auto-detection:
+
+```powershell
+py diag_app.py
 ```
 
 ## Commands

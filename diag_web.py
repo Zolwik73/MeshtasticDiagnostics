@@ -1,5 +1,6 @@
 import argparse
 import json
+import sys
 import threading
 import time
 from http import HTTPStatus
@@ -7,7 +8,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from diag_app import MeshDiagApp
+from diag_app import (
+    MeshDiagApp,
+    available_serial_ports,
+    format_serial_ports,
+    resolve_serial_port,
+)
 
 
 HTML = r"""<!doctype html>
@@ -575,25 +581,37 @@ HTML = r"""<!doctype html>
     };
     let cooldownUntil = 0;
     let cooldownTimer = null;
+    let commandInFlight = false;
     let selectedNode = null;
     let networkRange = "all";
 
     async function sendCommand(kind) {
-      if (Date.now() < cooldownUntil) return;
+      if (commandInFlight || Date.now() < cooldownUntil) return;
       const node = $("nodeId").value.trim();
       if (!node) return;
-      startCooldown();
-      const res = await fetch("/api/command", {
-        method: "POST",
-        headers: {"content-type": "application/json"},
-        body: JSON.stringify({command: `${kind} ${node}`})
-      });
-      const data = await res.json();
-      if (!data.ok) {
-        cooldownUntil = 0;
-        updateCooldown();
+      commandInFlight = true;
+      try {
+        const res = await fetch("/api/command", {
+          method: "POST",
+          headers: {"content-type": "application/json"},
+          body: JSON.stringify({command: `${kind} ${node}`})
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          $("lastAction").textContent = `Command failed: HTTP ${res.status}`;
+          return;
+        }
+        if (!data.ok) {
+          $("lastAction").textContent = "Command rejected";
+          return;
+        }
+        startCooldown();
+      } catch (err) {
+        $("lastAction").textContent = "Command failed";
+      } finally {
+        commandInFlight = false;
+        await refresh();
       }
-      await refresh();
     }
 
     function startCooldown() {
@@ -1005,9 +1023,19 @@ HTML = r"""<!doctype html>
     }
 
     function renderTracePath(title, nodes, snrs) {
-      if (!nodes || !nodes.length) return "";
+      if ((!nodes || !nodes.length) && (!snrs || !snrs.length)) return "";
       const values = snrs || [];
       const parts = [];
+      if (!nodes || !nodes.length) {
+        values.forEach((value, index) => {
+          const label = values.length === 1 ? "link" : `snr ${index + 1}`;
+          parts.push(`<span class="trace-snr">${label} ${fmt(value)} dB</span>`);
+        });
+        return `<div class="trace">
+          <div class="trace-title">${title}</div>
+          <div class="trace-path">${parts.join("")}</div>
+        </div>`;
+      }
       if (values.length > nodes.length) {
         parts.push(`<span class="trace-snr">in ${fmt(values[0])} dB</span>`);
       }
@@ -1043,7 +1071,7 @@ HTML = r"""<!doctype html>
           $("lastAction").textContent = state.last_error;
         }
         $("pending").textContent = state.pending
-          ? `Pending: ${state.pending.kind} -> ${state.pending.target_hex || ""}`
+          ? `Pending: ${state.pending.kind}${state.pending.packet_id ? " #" + state.pending.packet_id : ""} -> ${state.pending.target_hex || ""}`
           : "Pending: none";
         if (state.cooldown_remaining > 0 && Date.now() >= cooldownUntil) {
           cooldownUntil = Date.now() + state.cooldown_remaining * 1000;
@@ -1165,7 +1193,11 @@ class Handler(BaseHTTPRequestHandler):
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Meshtastic web diagnostics dashboard")
-    parser.add_argument("--port", default="COM27", help="Meshtastic serial port")
+    parser.add_argument(
+        "--port",
+        default=None,
+        help="Meshtastic serial port. Auto-detected when omitted.",
+    )
     parser.add_argument("--host", default="127.0.0.1", help="Web server host")
     parser.add_argument("--http-port", type=int, default=8765, help="Web server port")
     parser.add_argument("--log", default="logs/diag.jsonl", help="Log file path")
@@ -1186,9 +1218,14 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    try:
+        port = resolve_serial_port(args.port)
+    except RuntimeError as exc:
+        print(f"Serial port error: {exc}", file=sys.stderr, flush=True)
+        return 2
     print("Creating Meshtastic web app", flush=True)
     app = MeshDiagApp(
-        args.port,
+        port,
         args.log,
         args.log_all,
         network_log_path=args.network_log,
@@ -1196,22 +1233,29 @@ def main() -> int:
     )
     Handler.app = app
     server = ThreadingHTTPServer((args.host, args.http_port), Handler)
+    server_started = False
 
     try:
-        print(f"Opening Meshtastic serial port {args.port}", flush=True)
+        print(f"Opening Meshtastic serial port {port}", flush=True)
         app.start()
         print("Serial connected, starting web server", flush=True)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
+        server_started = True
         print(f"Meshtastic web dashboard: http://{args.host}:{args.http_port}")
         print("Press Ctrl+C to stop.")
         while app.state.running:
             time.sleep(0.25)
         return 0
+    except Exception as exc:
+        print(f"Failed to open Meshtastic serial port {port}: {exc}", file=sys.stderr, flush=True)
+        print(format_serial_ports(available_serial_ports()), file=sys.stderr, flush=True)
+        return 2
     except KeyboardInterrupt:
         return 0
     finally:
-        server.shutdown()
+        if server_started:
+            server.shutdown()
         server.server_close()
         app.close()
 

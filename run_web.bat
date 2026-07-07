@@ -1,2 +1,3 @@
 @echo off
-py "%~dp0diag_web.py" --port COM27 %*
+py "%~dp0diag_web.py" %*
+if errorlevel 1 pause
