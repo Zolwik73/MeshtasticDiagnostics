@@ -42,10 +42,12 @@ HTML = r"""<!doctype html>
       background: var(--bg);
       color: var(--text);
       font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      height: 100vh;
+      overflow: hidden;
     }
     header {
-      position: sticky;
-      top: 0;
       z-index: 3;
       display: grid;
       grid-template-columns: 1fr auto;
@@ -345,18 +347,22 @@ HTML = r"""<!doctype html>
     .network-wrap {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
-      height: var(--network-height, 1280px);
+      height: 100%;
+      min-height: 0;
     }
     .network-canvas {
       width: 100%;
-      height: var(--network-height, 1280px);
+      height: 100%;
+      min-height: 0;
+      overflow: auto;
       background: #0f1215;
       border-right: 1px solid var(--line);
     }
     .network-canvas svg {
       display: block;
-      width: 100%;
+      width: var(--network-width, 1400px);
       height: var(--network-height, 1280px);
+      max-width: none;
     }
     .net-link {
       fill: none;
@@ -389,7 +395,7 @@ HTML = r"""<!doctype html>
     }
     .network-side {
       display: grid;
-      grid-template-rows: auto auto minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
       gap: 10px;
       padding: 12px;
       height: var(--network-height, 1280px);
@@ -420,8 +426,12 @@ HTML = r"""<!doctype html>
     }
     .network-detail {
       display: grid;
+      align-content: start;
       gap: 8px;
       min-width: 0;
+      min-height: 0;
+      overflow: auto;
+      padding-right: 2px;
     }
     .network-row {
       display: grid;
@@ -441,6 +451,7 @@ HTML = r"""<!doctype html>
       overflow: auto;
       border-top: 1px solid #293039;
       padding-top: 8px;
+      padding-right: 2px;
     }
     .link-group {
       display: grid;
@@ -455,8 +466,192 @@ HTML = r"""<!doctype html>
       letter-spacing: 0.04em;
       text-transform: uppercase;
     }
+    .app-shell {
+      display: grid;
+      grid-template-columns: 184px minmax(0, 1fr);
+      gap: 0;
+      height: 100%;
+      min-height: 0;
+      max-width: none;
+      padding: 0;
+      margin: 0;
+      overflow: hidden;
+    }
+    .side-panel {
+      min-height: 0;
+      overflow: hidden;
+      background: #12161a;
+      border-right: 1px solid var(--line);
+    }
+    .side-panel {
+      position: relative;
+    }
+    .nav {
+      display: grid;
+      gap: 6px;
+      padding: 18px 10px 14px;
+    }
+    .nav-label {
+      padding: 12px 6px 4px;
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .nav-button {
+      display: flex;
+      align-items: center;
+      min-height: 36px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      text-align: left;
+    }
+    .nav-button.active {
+      color: var(--text);
+      background: #17352f;
+      border-color: #245d51;
+    }
+    .sidebar-foot {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 184px;
+      padding: 14px 15px;
+      color: var(--muted);
+      border-top: 1px solid var(--line);
+      background: #12161a;
+      font-size: 12px;
+    }
+    .sidebar-foot span {
+      display: flex;
+      align-items: center;
+      min-height: 22px;
+    }
+    .view-shell {
+      min-width: 0;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      overflow: hidden;
+      background: #0f1215;
+    }
+    .view-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 56px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      background: #14191e;
+    }
+    .view-toolbar h2 {
+      font-size: 16px;
+      margin-right: auto;
+    }
+    .view-panel {
+      display: none;
+      min-height: 0;
+      overflow: hidden;
+      padding: 12px;
+    }
+    .view-panel.active {
+      display: block;
+    }
+    .dashboard-grid {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 12px;
+      height: 100%;
+      min-height: 0;
+    }
+    .dashboard-top,
+    .dashboard-bottom {
+      min-height: 0;
+      display: grid;
+      gap: 12px;
+    }
+    .dashboard-top {
+      grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+      align-items: stretch;
+    }
+    .dashboard-bottom {
+      grid-template-columns: minmax(0, 1fr) repeat(2, minmax(260px, 320px));
+    }
+    .wide {
+      grid-column: 1 / -1;
+    }
+    .panel-fill {
+      height: 100%;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+    .panel-fill .scroll,
+    .view-panel .scroll {
+      max-height: none;
+      min-height: 0;
+      overflow: auto;
+    }
+    .panel-fill .response {
+      min-height: 0;
+      overflow: auto;
+    }
+    .full-view {
+      height: 100%;
+      min-height: 0;
+    }
+    .full-view.network-section {
+      border: 0;
+      background: transparent;
+    }
+    .full-view .network,
+    .full-view .network-wrap,
+    .full-view .network-canvas {
+      height: 100%;
+      min-height: 0;
+    }
+    .full-view .network-wrap {
+      grid-template-columns: minmax(0, 1fr) minmax(250px, 320px);
+    }
+    .full-view .network-side {
+      height: 100%;
+      min-height: 0;
+    }
+    .view-panel section {
+      min-height: 0;
+    }
+    .request-view {
+      height: 100%;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 12px;
+    }
+    .request-top {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
+      gap: 12px;
+      grid-column: 1 / -1;
+    }
+    .response-view,
+    .request-view .panel-fill {
+      height: 100%;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+    .response-view .response {
+      min-height: 0;
+      overflow: auto;
+    }
     @media (max-width: 980px) {
-      main { grid-template-columns: 1fr; }
+      main.app-shell { grid-template-columns: 1fr; height: auto; overflow: visible; }
+      body { overflow: auto; }
       header { grid-template-columns: 1fr; }
       .status { justify-content: flex-start; }
       .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -465,107 +660,144 @@ HTML = r"""<!doctype html>
       .network-wrap { grid-template-columns: 1fr; height: auto; }
       .network-canvas { border-right: 0; border-bottom: 1px solid var(--line); }
       .network-side { height: auto; max-height: var(--network-height, 1280px); }
+      .side-panel,
+      .view-shell { overflow: visible; }
+      .sidebar-foot { position: static; width: auto; }
+      .dashboard-grid,
+      .request-view { grid-template-columns: 1fr; height: auto; }
+      .dashboard-top,
+      .dashboard-bottom { grid-template-columns: 1fr; }
+      .request-top { grid-template-columns: 1fr; }
+      .view-panel { display: block; overflow: visible; }
     }
   </style>
 </head>
 <body>
   <header>
-    <h1>Meshtastic Diagnostics</h1>
+    <h1>Meshtastic Network Monitor</h1>
     <div class="status">
-      <span><i id="liveDot" class="dot"></i><span id="liveText">connecting</span></span>
       <span id="port">Port: -</span>
       <span id="uptime">Uptime: -</span>
       <span id="pending">Pending: none</span>
     </div>
   </header>
 
-  <main>
-    <div class="stack">
-      <section>
-        <div class="section-head">
-          <h2>Requests</h2>
-          <span class="message" id="lastAction"></span>
-        </div>
-        <div class="content controls">
-          <input id="nodeId" value="" spellcheck="false" placeholder="Node ID, for example cd78121c">
-          <div class="buttons">
-            <button data-command="t">Telemetry</button>
-            <button data-command="n">Neighbor</button>
-            <button data-command="r">Traceroute</button>
-          </div>
-          <div id="cooldown" class="cooldown"></div>
-        </div>
-      </section>
+  <main class="app-shell">
+    <aside class="side-panel">
+      <nav class="nav">
+        <div class="nav-label">Monitor</div>
+        <button class="nav-button active" type="button" data-view="topology">Topology</button>
+        <button class="nav-button" type="button" data-view="dashboard">Dashboard</button>
+        <div class="nav-label">Tools</div>
+        <button class="nav-button" type="button" data-view="requests">Requests</button>
+      </nav>
+      <div class="sidebar-foot">
+        <span><i id="liveDot" class="dot"></i><span id="liveText">Online: connecting</span></span>
+        <span><i id="serialDot" class="dot"></i><span id="serialText">Connected: waiting</span></span>
+      </div>
+    </aside>
 
-      <section>
-        <div class="section-head"><h2>Stats</h2></div>
-        <div class="content metrics">
-          <div class="metric"><span>RX packets</span><strong id="total">0</strong></div>
-          <div class="metric"><span>Logged</span><strong id="logged">0</strong></div>
-          <div class="metric"><span>Ports</span><strong id="portsCount">0</strong></div>
-          <div class="metric"><span>Nodes</span><strong id="nodesCount">0</strong></div>
-        </div>
-      </section>
-
-      <section>
-        <div class="section-head"><h2>Packets By Port</h2></div>
-        <div class="scroll"><table><tbody id="portsBody"></tbody></table></div>
-      </section>
-
-      <section>
-        <div class="section-head"><h2>Top Source Nodes</h2></div>
-        <div class="scroll"><table><tbody id="nodesBody"></tbody></table></div>
-      </section>
-    </div>
-
-    <div class="stack">
-      <section>
-        <div class="section-head">
-          <h2>Last Response</h2>
-          <span class="message" id="responseMeta"></span>
-        </div>
-        <div id="responseBody" class="response"></div>
-      </section>
-
-      <section>
-        <div class="section-head"><h2>Recent Packets</h2></div>
-        <div class="scroll">
-          <table>
-            <thead>
-              <tr><th>Time</th><th>From</th><th>To</th><th>Type</th><th>SNR</th><th>RSSI</th></tr>
-            </thead>
-            <tbody id="recentBody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <section>
-        <div class="section-head"><h2>Last Packet</h2></div>
-        <div id="lastBody" class="response"></div>
-      </section>
-
-      <section>
-        <div class="section-head"><h2>Text Messages</h2></div>
-        <div id="textMessagesBody"></div>
-      </section>
-    </div>
-
-    <section class="network-section">
-      <div class="section-head">
-        <h2>Network Topology</h2>
+    <div class="view-shell">
+      <div class="view-toolbar">
+        <h2 id="viewTitle">Network Topology</h2>
         <div class="topology-tools">
           <span>Range</span>
           <select id="networkRange">
             <option value="hour">Hour</option>
-            <option value="day">Day</option>
+            <option value="day" selected>Day</option>
             <option value="week">Week</option>
-            <option value="all" selected>All</option>
+            <option value="all">All</option>
           </select>
         </div>
         <span class="message" id="networkMeta"></span>
       </div>
-      <div id="networkBody" class="network"></div>
-    </section>
+
+      <section class="view-panel active" data-view-panel="topology">
+        <div class="full-view network-section">
+          <div id="networkBody" class="network"></div>
+        </div>
+      </section>
+
+      <section class="view-panel" data-view-panel="dashboard">
+        <div class="dashboard-grid">
+          <div class="dashboard-top">
+            <section class="panel-fill">
+              <div class="section-head"><h2>Last Packet</h2></div>
+              <div id="lastBody" class="response"></div>
+            </section>
+
+            <section>
+              <div class="section-head"><h2>Stats</h2></div>
+              <div class="content metrics">
+                <div class="metric"><span>RX packets</span><strong id="total">0</strong></div>
+                <div class="metric"><span>Logged</span><strong id="logged">0</strong></div>
+                <div class="metric"><span>Ports</span><strong id="portsCount">0</strong></div>
+                <div class="metric"><span>Nodes</span><strong id="nodesCount">0</strong></div>
+              </div>
+            </section>
+          </div>
+
+          <div class="dashboard-bottom">
+            <section class="panel-fill">
+              <div class="section-head"><h2>Recent Packets</h2></div>
+              <div class="scroll">
+                <table>
+                  <thead>
+                    <tr><th>Time</th><th>From</th><th>To</th><th>Type</th><th>SNR</th><th>RSSI</th></tr>
+                  </thead>
+                  <tbody id="recentBody"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="panel-fill">
+              <div class="section-head"><h2>Packets By Port</h2></div>
+              <div class="scroll"><table><tbody id="portsBody"></tbody></table></div>
+            </section>
+
+            <section class="panel-fill">
+              <div class="section-head"><h2>Top Source Nodes</h2></div>
+              <div class="scroll"><table><tbody id="nodesBody"></tbody></table></div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section class="view-panel" data-view-panel="requests">
+        <div class="request-view">
+          <div class="request-top">
+            <section>
+              <div class="section-head">
+                <h2>Requests</h2>
+                <span class="message" id="lastAction"></span>
+              </div>
+              <div class="content controls">
+                <input id="nodeId" value="" spellcheck="false" placeholder="Node ID, for example cd78121c">
+                <div class="buttons">
+                  <button data-command="t">Telemetry</button>
+                  <button data-command="n">Neighbor</button>
+                  <button data-command="r">Traceroute</button>
+                </div>
+                <div id="cooldown" class="cooldown"></div>
+              </div>
+            </section>
+
+            <section class="panel-fill">
+              <div class="section-head">
+                <h2>Last Response</h2>
+                <span class="message" id="responseMeta"></span>
+              </div>
+              <div id="responseBody" class="response"></div>
+            </section>
+          </div>
+
+          <section class="panel-fill wide">
+            <div class="section-head"><h2>Text Messages</h2></div>
+            <div id="textMessagesBody" class="scroll"></div>
+          </section>
+        </div>
+      </section>
+    </div>
   </main>
 
   <script>
@@ -583,7 +815,26 @@ HTML = r"""<!doctype html>
     let cooldownTimer = null;
     let commandInFlight = false;
     let selectedNode = null;
-    let networkRange = "all";
+    let networkRange = "day";
+    let activeView = "topology";
+    const VIEW_TITLES = {
+      topology: "Network Topology",
+      dashboard: "Dashboard",
+      requests: "Requests",
+    };
+
+    function switchView(view) {
+      activeView = view;
+      document.querySelectorAll("[data-view-panel]").forEach(panel => {
+        panel.classList.toggle("active", panel.dataset.viewPanel === view);
+      });
+      document.querySelectorAll(".nav-button[data-view]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.view === view);
+      });
+      $("viewTitle").textContent = VIEW_TITLES[view] || "Dashboard";
+      document.querySelector(".topology-tools").style.display = view === "topology" ? "flex" : "none";
+      $("networkMeta").style.display = view === "topology" ? "" : "none";
+    }
 
     async function sendCommand(kind) {
       if (commandInFlight || Date.now() < cooldownUntil) return;
@@ -892,14 +1143,13 @@ HTML = r"""<!doctype html>
       const marginBottom = 66;
       const selectedLinks = links.filter(link => link.from === selectedNode || link.to === selectedNode);
       const selected = visibleNodes.find(node => node.id === selectedNode) || visibleNodes[0];
-      const targetAspect = 1.25;
-      const maxColumns = 16;
-      const columns = Math.max(1, Math.min(maxColumns, Math.ceil(Math.sqrt(visibleNodes.length / targetAspect))));
+      const targetAspect = 2.0;
+      const maxColumns = 18;
+      const columns = Math.max(1, Math.min(maxColumns, Math.ceil(Math.sqrt(visibleNodes.length * targetAspect))));
       const rows = Math.max(1, Math.ceil(visibleNodes.length / columns));
-      const rowGap = 1500 / columns;
+      const rowGap = Math.max(86, 1180 / columns);
       const gridMinimum = marginTop + marginBottom + (rows - 1) * rowGap;
-      const sideMinimum = 936 + Math.min(10, selectedLinks.length) * 58;
-      const viewHeight = Math.max(gridMinimum, sideMinimum);
+      const viewHeight = Math.max(gridMinimum, 620);
       const cellW = (viewWidth - marginX * 2) / Math.max(1, columns - 1);
       const positions = new Map();
       visibleNodes.forEach((node, index) => {
@@ -949,7 +1199,7 @@ HTML = r"""<!doctype html>
       $("networkMeta").textContent = connectedNodes.length
         ? `${filtered.rangeLabel}: ${visibleNodes.length}/${filtered.totalNodes} connected nodes, ${visibleLinks.length} visible links, ${links.length}/${filtered.totalLinks} total links`
         : `${filtered.rangeLabel}: ${visibleNodes.length}/${filtered.totalNodes} nodes seen, waiting for neighborinfo/traceroute links`;
-      return `<div class="network-wrap" style="--network-height: ${viewHeight}px">
+      return `<div class="network-wrap" style="--network-width: ${viewWidth}px; --network-height: ${viewHeight}px">
         <div class="network-canvas">
           <svg viewBox="0 0 ${viewWidth} ${viewHeight}" preserveAspectRatio="xMidYMin meet" role="img">
             <defs>
@@ -1059,7 +1309,9 @@ HTML = r"""<!doctype html>
         const res = await fetch("/api/state", {cache: "no-store"});
         const state = await res.json();
         $("liveDot").classList.add("ok");
-        $("liveText").textContent = "live";
+        $("liveText").textContent = "Online";
+        $("serialDot").classList.add("ok");
+        $("serialText").textContent = "Connected";
         $("port").textContent = `Port: ${state.port}`;
         $("uptime").textContent = `Uptime: ${state.uptime}s`;
         $("total").textContent = state.total;
@@ -1082,9 +1334,21 @@ HTML = r"""<!doctype html>
         $("nodesBody").innerHTML = tableRows(state.by_node, "good");
         $("recentBody").innerHTML = renderRecent(state.recent);
         $("textMessagesBody").innerHTML = renderTextMessages(state.text_messages);
+        const networkCanvas = document.querySelector(".network-canvas");
+        const networkCanvasScrollTop = networkCanvas ? networkCanvas.scrollTop : 0;
+        const networkCanvasScrollLeft = networkCanvas ? networkCanvas.scrollLeft : 0;
+        const networkDetail = document.querySelector(".network-detail");
+        const networkDetailScrollTop = networkDetail ? networkDetail.scrollTop : 0;
         const networkLinks = document.querySelector(".network-links");
         const networkScrollTop = networkLinks ? networkLinks.scrollTop : 0;
         $("networkBody").innerHTML = renderNetwork(state.network);
+        const refreshedNetworkCanvas = document.querySelector(".network-canvas");
+        if (refreshedNetworkCanvas) {
+          refreshedNetworkCanvas.scrollTop = networkCanvasScrollTop;
+          refreshedNetworkCanvas.scrollLeft = networkCanvasScrollLeft;
+        }
+        const refreshedNetworkDetail = document.querySelector(".network-detail");
+        if (refreshedNetworkDetail) refreshedNetworkDetail.scrollTop = networkDetailScrollTop;
         const refreshedNetworkLinks = document.querySelector(".network-links");
         if (refreshedNetworkLinks) refreshedNetworkLinks.scrollTop = networkScrollTop;
         $("responseMeta").textContent = state.last_response
@@ -1096,12 +1360,17 @@ HTML = r"""<!doctype html>
         $("lastBody").innerHTML = renderPacket(state.last);
       } catch (err) {
         $("liveDot").classList.remove("ok");
-        $("liveText").textContent = "offline";
+        $("liveText").textContent = "Offline";
+        $("serialDot").classList.remove("ok");
+        $("serialText").textContent = "Disconnected";
       }
     }
 
     document.querySelectorAll("button[data-command]").forEach(btn => {
       btn.addEventListener("click", () => sendCommand(btn.dataset.command));
+    });
+    document.querySelectorAll(".nav-button[data-view]").forEach(btn => {
+      btn.addEventListener("click", () => switchView(btn.dataset.view));
     });
     $("networkRange").addEventListener("change", (ev) => {
       networkRange = ev.target.value;
@@ -1129,6 +1398,7 @@ HTML = r"""<!doctype html>
       if (ev.key === "Enter") sendCommand("t");
     });
     updateCooldown();
+    switchView(activeView);
     refresh();
     setInterval(refresh, 1000);
   </script>

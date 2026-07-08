@@ -6,8 +6,6 @@ JSONL/JSON files. The web dashboard shows packet statistics, telemetry,
 neighborinfo and traceroute responses, and builds a network topology view from
 known nodes and links.
 
-![Meshtastic diagnostics dashboard](docs/screenshot.png)
-
 ## Features
 
 - web dashboard at `http://127.0.0.1:8765`
@@ -20,13 +18,17 @@ known nodes and links.
 
 ## Screenshots
 
+### Topology
+
+![Topology](docs/topology.png)
+
 ### Dashboard
 
-![Dashboard overview](docs/dashboard-overview.png)
+![Dashboard](docs/dashboard.png)
 
-### Network Topology
+### Requests
 
-![Network topology](docs/network-topology.png)
+![Requests](docs/requests.png)
 
 ## Installation
 
