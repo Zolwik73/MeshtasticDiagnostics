@@ -189,8 +189,10 @@ def packet_summary(packet: dict[str, Any]) -> dict[str, Any]:
         "type": str(portnum),
         "from": packet.get("fromId") or node_id_str(from_num),
         "to": packet.get("toId") or node_id_str(to_num),
+        "packet_id": packet.get("id"),
         "rx_snr": packet.get("rxSnr"),
         "rx_rssi": packet.get("rxRssi"),
+        "channel": packet.get("channel"),
         "hop_limit": packet.get("hopLimit"),
         "hop_start": packet.get("hopStart"),
         "relay_node": packet.get("relayNode"),
@@ -599,10 +601,11 @@ class AppState:
     logged_packets: int = 0
     by_port: Counter = field(default_factory=Counter)
     by_node: Counter = field(default_factory=Counter)
-    recent: deque = field(default_factory=lambda: deque(maxlen=12))
-    text_messages: deque = field(default_factory=lambda: deque(maxlen=8))
+    recent: deque = field(default_factory=lambda: deque(maxlen=40))
+    text_messages: deque = field(default_factory=lambda: deque(maxlen=40))
     responses: deque = field(default_factory=lambda: deque(maxlen=5))
     sent_requests: deque = field(default_factory=lambda: deque(maxlen=10))
+    text_channel: int = 0
     last_packet: Optional[dict[str, Any]] = None
     last_response: Optional[dict[str, Any]] = None
     last_error: str = ""
@@ -670,6 +673,9 @@ class MeshDiagApp:
             self.state.recent.appendleft(entry)
             if entry.get("text_message"):
                 self.state.text_messages.appendleft(entry)
+                channel = entry.get("channel")
+                if isinstance(channel, int):
+                    self.state.text_channel = channel
             self._track_pending_packet_locked(entry)
 
     def _track_pending_packet_locked(self, entry: dict[str, Any]) -> None:
@@ -822,6 +828,48 @@ class MeshDiagApp:
             "TRACEROUTE_APP",
         )
 
+    def send_text(self, text: str) -> None:
+        text = text.strip()
+        if not text:
+            raise ValueError("Message text is empty")
+        if not self.iface:
+            raise RuntimeError("Interface is not connected")
+
+        with self.state.lock:
+            channel = self.state.text_channel
+            self.state.last_error = ""
+            self.state.last_action = f"Sending text message on channel {channel}"
+        packet = self.iface.sendText(text, destinationId="^all", channelIndex=channel)
+        packet_id = getattr(packet, "id", None)
+        sent = {
+            "ts": utc_now_iso(),
+            "direction": "tx",
+            "type": "TEXT_MESSAGE_APP",
+            "kind": "message",
+            "from": "me",
+            "to": "^all",
+            "rx_snr": None,
+            "rx_rssi": None,
+            "channel": channel,
+            "packet_id": packet_id,
+            "send_status": "accepted",
+            "text_message": {
+                "text": text,
+                "emoji": None,
+                "reply_id": None,
+            },
+            "payload_len": len(text.encode("utf-8")),
+            "want_ack": False,
+            "want_response": False,
+        }
+        with self.state.lock:
+            self.state.recent.appendleft(sent)
+            self.state.text_messages.appendleft(sent)
+            self.state.sent_requests.appendleft(sent)
+            packet_label = f" packet {packet_id}" if packet_id is not None else ""
+            self.state.last_action = f"Sent text message{packet_label} on channel {channel}"
+        self.logger.write(sent)
+
     def _send(
         self, kind: str, target: int, port_num: int, payload: bytes, response_port: str
     ) -> None:
@@ -898,7 +946,8 @@ class MeshDiagApp:
         self.logger.write(sent_request)
 
     def handle_command(self, command: str) -> bool:
-        parts = command.strip().split()
+        command = command.strip()
+        parts = command.split()
         if not parts:
             return False
         cmd = parts[0].lower()
@@ -911,6 +960,9 @@ class MeshDiagApp:
                 self.send_neighbor(parse_node_id(parts[1]))
             elif cmd in ("r", "route", "traceroute") and len(parts) == 2:
                 self.send_traceroute(parse_node_id(parts[1]))
+            elif cmd in ("m", "msg", "message"):
+                text = command[len(parts[0]) :].strip()
+                self.send_text(text)
             elif cmd in ("c", "clear"):
                 with self.state.lock:
                     self.state.recent.clear()
@@ -969,9 +1021,12 @@ class MeshDiagApp:
         os.system("cls" if os.name == "nt" else "clear")
         print("Meshtastic diagnostics")
         print("=" * 78)
+        cooldown = snapshot.get("cooldown_remaining", 0)
+        cooldown_label = f"{cooldown}s" if cooldown > 0 else "ready"
         print(
             f"Port: {self.port}   Uptime: {snapshot['uptime']}s   "
-            f"RX: {snapshot['total']}   Logged: {snapshot['logged']}"
+            f"RX: {snapshot['total']}   Logged: {snapshot['logged']}   "
+            f"Cooldown: {cooldown_label}"
         )
         if snapshot["pending"]:
             pending = snapshot["pending"]
@@ -988,28 +1043,10 @@ class MeshDiagApp:
             print(f"Last error:  {snapshot['last_error']}")
         print()
 
-        print("Packets by port")
-        print("-" * 78)
-        if snapshot["by_port"]:
-            for port, count in snapshot["by_port"]:
-                print(f"{port:24} {count:6}")
-        else:
-            print("No packets yet")
-        print()
-
-        print("Top source nodes")
-        print("-" * 78)
-        if snapshot["by_node"]:
-            for node, count in snapshot["by_node"]:
-                print(f"{node:14} {count:6}")
-        else:
-            print("No nodes yet")
-        print()
-
         print("Recent packets")
         print("-" * 78)
         if snapshot["recent"]:
-            for entry in snapshot["recent"][:8]:
+            for entry in snapshot["recent"][:5]:
                 print(
                     f"{entry['ts'][-14:]} {entry['from']:12} -> {entry['to']:12} "
                     f"{entry['type']:20} snr={fmt_num(entry.get('rx_snr')):>7} "
@@ -1017,6 +1054,29 @@ class MeshDiagApp:
                 )
         else:
             print("Waiting for packets...")
+        print()
+
+        print("Text messages")
+        print("-" * 78)
+        if snapshot["text_messages"]:
+            for entry in snapshot["text_messages"][:4]:
+                message = (entry.get("text_message") or {}).get("text") or ""
+                message = message.replace("\r", " ").replace("\n", " ")
+                if len(message) > 52:
+                    message = message[:49] + "..."
+                direction = entry.get("direction", "rx")
+                channel = entry.get("channel")
+                channel_label = f" ch={channel}" if channel is not None else ""
+                packet_id = entry.get("packet_id")
+                id_label = f" id={packet_id}" if packet_id is not None else ""
+                reply_id = (entry.get("text_message") or {}).get("reply_id")
+                reply_label = f" reply={reply_id}" if reply_id is not None else ""
+                print(
+                    f"{entry['ts'][-14:]} {direction:2} {entry['from']:12} -> "
+                    f"{entry['to']:12}{channel_label:6}{id_label:14}{reply_label:14} {message}"
+                )
+        else:
+            print("No text messages yet")
         print()
 
         print("Last response")
@@ -1028,7 +1088,7 @@ class MeshDiagApp:
         print("-" * 78)
         self._print_last_packet(snapshot["last"])
         print()
-        print("Commands: t NODE | n NODE | r NODE | clear | q")
+        print("Commands: t NODE | n NODE | r NODE | m TEXT | clear | q")
         print(f"> {snapshot['command']}", end="", flush=True)
 
     def _print_last_packet(self, entry: Optional[dict[str, Any]]) -> None:

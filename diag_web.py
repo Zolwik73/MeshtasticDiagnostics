@@ -129,6 +129,17 @@ HTML = r"""<!doctype html>
       font: inherit;
     }
     input:focus, select:focus { border-color: var(--accent); }
+    .send-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 96px;
+      gap: 8px;
+      padding: 10px;
+      border-top: 1px solid var(--line);
+      background: var(--panel-2);
+    }
+    .send-row input {
+      min-width: 0;
+    }
     .buttons {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -599,6 +610,9 @@ HTML = r"""<!doctype html>
       min-height: 0;
       overflow: auto;
     }
+    .text-panel {
+      grid-template-rows: auto minmax(0, 1fr) auto;
+    }
     .full-view {
       height: 100%;
       min-height: 0;
@@ -791,9 +805,13 @@ HTML = r"""<!doctype html>
             </section>
           </div>
 
-          <section class="panel-fill wide">
+          <section class="panel-fill text-panel wide">
             <div class="section-head"><h2>Text Messages</h2></div>
             <div id="textMessagesBody" class="scroll"></div>
+            <form id="textSendForm" class="send-row">
+              <input id="textMessageInput" spellcheck="true" autocomplete="off" placeholder="Message text">
+              <button id="textSendButton" type="submit">Send</button>
+            </form>
           </section>
         </div>
       </section>
@@ -861,6 +879,38 @@ HTML = r"""<!doctype html>
         $("lastAction").textContent = "Command failed";
       } finally {
         commandInFlight = false;
+        await refresh();
+      }
+    }
+
+    async function sendTextMessage() {
+      const input = $("textMessageInput");
+      const button = $("textSendButton");
+      const message = input.value.trim();
+      if (!message) return;
+      button.disabled = true;
+      try {
+        const res = await fetch("/api/command", {
+          method: "POST",
+          headers: {"content-type": "application/json"},
+          body: JSON.stringify({command: `m ${message}`})
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          $("lastAction").textContent = `Message failed: HTTP ${res.status}`;
+          return;
+        }
+        if (!data.ok) {
+          $("lastAction").textContent = "Message rejected";
+          return;
+        }
+        input.value = "";
+        $("lastAction").textContent = "Message accepted";
+      } catch (err) {
+        $("lastAction").textContent = "Message failed";
+      } finally {
+        button.disabled = false;
+        input.focus();
         await refresh();
       }
     }
@@ -1020,10 +1070,21 @@ HTML = r"""<!doctype html>
       }
       return items.map(item => {
         const msg = item.text_message || {};
+        const direction = item.direction === "tx" ? "TX" : "RX";
+        const status = item.send_status ? ` ${item.send_status}` : "";
+        const packetId = item.packet_id !== null && item.packet_id !== undefined
+          ? `<span>ID ${escapeHtml(item.packet_id)}</span>`
+          : "";
+        const reply = msg.reply_id !== null && msg.reply_id !== undefined
+          ? `<span>Reply to ${escapeHtml(msg.reply_id)}</span>`
+          : "";
         return `<div class="text-message">
           <div class="text-meta">
             <span>${timePart(item.ts)}</span>
+            <span>${direction}${status}</span>
+            ${packetId}
             <span>${item.from} -> ${item.to}</span>
+            ${reply}
             <span>SNR ${fmt(item.rx_snr)}</span>
             <span>RSSI ${fmt(item.rx_rssi)}</span>
           </div>
@@ -1368,6 +1429,10 @@ HTML = r"""<!doctype html>
 
     document.querySelectorAll("button[data-command]").forEach(btn => {
       btn.addEventListener("click", () => sendCommand(btn.dataset.command));
+    });
+    $("textSendForm").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      sendTextMessage();
     });
     document.querySelectorAll(".nav-button[data-view]").forEach(btn => {
       btn.addEventListener("click", () => switchView(btn.dataset.view));

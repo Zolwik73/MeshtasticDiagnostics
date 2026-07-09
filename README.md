@@ -10,6 +10,7 @@ known nodes and links.
 
 - web dashboard at `http://127.0.0.1:8765`
 - telemetry, neighborinfo, and traceroute requests from one input
+- text messages sent from console mode
 - packet log stored in `logs/diag.jsonl`
 - persistent topology state stored in `logs/network.json`
 - network topology with nodes, arrows, SNR values, and neighbor details
@@ -129,6 +130,7 @@ In console mode, type commands at the bottom of the screen:
 t NODE       telemetry/device metrics request
 n NODE       neighbor info request
 r NODE       traceroute request
+m TEXT       send a text message on the default channel
 clear        clear the recent packet list on screen
 q            quit
 ```
@@ -141,6 +143,7 @@ Examples:
 t cd78121c
 n !f669cba4
 r 883e7b5c
+m Hello from diagnostics
 ```
 
 ## Logs And Topology
